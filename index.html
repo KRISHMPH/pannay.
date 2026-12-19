@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pannay — Study Notes & Books Marketplace</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --card: #141821;
+      --border: #242b38;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #00e5ff;
+      --accent-dark: #00b8d4;
+      --green: #22c55e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    /* Header */
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(11, 13, 18, 0.92); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .logo { font-size: 1.4rem; font-weight: 800; letter-spacing: 0.5px; color: var(--text); text-decoration: none; }
+    .logo span { color: var(--accent); }
+    .nav-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 0.88rem; font-weight: 600;
+      transition: 0.2s;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary { background: var(--accent); color: #05070a; border-color: var(--accent); }
+    .btn-primary:hover { background: var(--accent-dark); }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
+
+    /* Main */
+    main { max-width: 1120px; width: 100%; margin: 0 auto; padding: 24px 16px; flex: 1; }
+    .hero { text-align: center; padding: 24px 12px 30px; }
+    .hero h1 { font-size: clamp(1.6rem, 4vw, 2.4rem); margin-bottom: 10px; }
+    .hero h1 span { color: var(--accent); }
+    .hero p { color: var(--muted); max-width: 580px; margin: 0 auto 20px; font-size: 0.98rem; }
+
+    /* Search & Filters */
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 24px; }
+    .search-input {
+      width: 100%; max-width: 420px; padding: 10px 14px;
+      border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text);
+      font-size: 0.95rem;
+    }
+    .categories { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 24px; }
+    .chip {
+      padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--card); color: var(--muted); font-size: 0.85rem; cursor: pointer;
+    }
+    .chip.active, .chip:hover { background: var(--accent); color: #05070a; border-color: var(--accent); font-weight: 600; }
+
+    /* Grid */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+    }
+    .badge {
+      display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+      padding: 3px 8px; border-radius: 6px; background: rgba(0, 229, 255, 0.12); color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .card h3 { font-size: 1.05rem; margin-bottom: 6px; }
+    .card p { font-size: 0.86rem; color: var(--muted); line-height: 1.45; }
+    .card-footer { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 12px; }
+    .price { font-size: 1.15rem; font-weight: 800; color: var(--green); }
+    .empty { text-align: center; color: var(--muted); padding: 40px 16px; grid-column: 1 / -1; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none;
+      align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      width: 100%; max-width: 440px; padding: 20px; max-height: 90vh; overflow-y: auto;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .modal-header h2 { font-size: 1.2rem; }
+    .close-btn { background: none; border: none; color: var(--muted); font-size: 1.4rem; cursor: pointer; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 0.83rem; color: var(--muted); margin-bottom: 5px; }
+    .field input, .field select, .field textarea {
+      width: 100%; padding: 9px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.9rem;
+    }
+    .status-msg { font-size: 0.84rem; margin-top: 10px; color: var(--accent); min-height: 18px; }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border); padding: 20px 16px; text-align: center;
+      color: var(--muted); font-size: 0.84rem; margin-top: 40px;
+    }
+    .footer-links { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+    .footer-links button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.84rem; }
+    .footer-links button:hover { color: var(--accent); }
+  </style>
+</head>
+<body>
+
+  <header>
+    <a href="#" class="logo">PANNAY<span>.in</span></a>
+    <div class="nav-actions">
+      <button class="btn" id="btnLibrary" onclick="openLibrary()">My Library</button>
+      <button class="btn" onclick="openModal('sellModal')">+ Sell Notes</button>
+      <button class="btn btn-primary" id="btnAuth" onclick="handleAuthClick()">Login / Signup</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Top Study Notes & Books <span>Starting at ₹9</span></h1>
+      <p>Exam-focused handwritten PDFs, short tricks, and curated books for SSC, UPSC, Agniveer, Railway & more.</p>
+      <div class="toolbar">
+        <input type="text" id="searchInput" class="search-input" placeholder="Search notes, subjects, or exams..." oninput="renderNotes()" />
+      </div>
+      <div class="categories" id="categoryBar">
+        <button class="chip active" onclick="setCategory('All', this)">All</button>
+        <button class="chip" onclick="setCategory('SSC', this)">SSC</button>
+        <button class="chip" onclick="setCategory('UPSC', this)">UPSC</button>
+        <button class="chip" onclick="setCategory('Agniveer', this)">Agniveer</button>
+        <button class="chip" onclick="setCategory('Railway', this)">Railway</button>
+        <button class="chip" onclick="setCategory('Books', this)">Books</button>
+        <button class="chip" onclick="setCategory('Other', this)">Other</button>
+      </div>
+    </section>
+
+    <section class="grid" id="notesGrid">
+      <div class="empty">Loading notes...</div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-links">
+      <button onclick="openPolicy('terms')">Terms & Conditions</button>
+      <button onclick="openPolicy('privacy')">Privacy Policy</button>
+      <button onclick="openPolicy('refund')">Refund Policy</button>
+      <button onclick="openPolicy('contact')">Contact Us</button>
+    </div>
+    <div>© 2026 Pannay.in — Student Digital Marketplace</div>
+  </footer>
+
+  <!-- Auth Modal -->
+  <div class="modal-backdrop" id="authModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="authTitle">Login to Pannay</h2>
+        <button class="close-btn" onclick="closeModal('authModal')">&times;</button>
+      </div>
+      <div class="field">
+        <label>Email</label>
+        <input type="email" id="authEmail" placeholder="you@example.com" />
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="authPassword" placeholder="Min 6 characters" />
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="submitLogin()">Login</button>
+        <button class="btn" style="flex:1;" onclick="submitSignup()">Create Account</button>
+      </div>
+      <div class="status-msg" id="authMsg"></div>
+    </div>
+  </div>
+
+  <!-- Sell / Upload Modal -->
+  <div class="modal-backdrop" id="sellModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Sell Notes / Book</h2>
+        <button class="close-btn" onclick="closeModal('sellModal')">&times;</button>
+      </div>
+      <div class="field">
+        <label>Title</label>
+        <input type="text" id="noteTitle" placeholder="e.g. SSC CGL Quant Formula Sheet" />
+      </div>
+      <div class="field">
+        <label>Category</label>
+        <select id="noteCategory">
+          <option>SSC</option>
+          <option>UPSC</option>
+          <option>Agniveer</option>
+          <option>Railway</option>
+          <option>Books</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Type</label>
+        <select id="noteType">
+          <option value="Notes">Digital PDF Notes</option>
+          <option value="Book">Book / E-Book</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Price (₹, minimum 9)</label>
+        <input type="number" id="notePrice" min="9" value="29" />
+      </div>
+      <div class="field">
+        <label>Short Description</label>
+        <textarea id="noteDesc" rows="2" placeholder="Pages, topics covered, language..."></textarea>
+      </div>
+      <div class="field">
+        <label>Upload PDF File</label>
+        <input type="file" id="noteFile" accept="application/pdf" />
+      </div>
+      <button class="btn btn-primary" style="width:100%;" onclick="uploadNote()">Publish Note</button>
+      <div class="status-msg" id="sellMsg"></div>
+    </div>
+  </div>
+
+  <!-- My Library Modal -->
+  <div class="modal-backdrop" id="libraryModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>My Library</h2>
+        <button class="close-btn" onclick="closeModal('libraryModal')">&times;</button>
+      </div>
+      <div id="libraryList" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </div>
+  </div>
+
+  <!-- Policy Modal -->
+  <div class="modal-backdrop" id="policyModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="policyTitle">Policy</h2>
+        <button class="close-btn" onclick="closeModal('policyModal')">&times;</button>
+      </div>
+      <p id="policyBody" style="color:var(--muted); font-size:0.9rem; line-height:1.55;"></p>
+    </div>
+  </div>
+
+  <script>
+    // ===== CONFIGURATION =====
+    const SUPABASE_URL = "https://qbltoqqchjaekzkibgrn.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_Y5abL0w-tORasczUpm80PA_nAiidmPg";
+    const RAZORPAY_KEY_ID = "rzp_test_REPLACE_WITH_YOUR_KEY"; // Replace with rzp_live_... when ready
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let currentUser = null;
+    let allNotes = [];
+    let selectedCategory = "All";
+
+    // ===== INIT =====
+    async function init() {
+      const { data: { session } } = await db.auth.getSession();
+      currentUser = session?.user || null;
+      updateAuthUI();
+
+      db.auth.onAuthStateChange((_event, session) => {
+        currentUser = session?.user || null;
+        updateAuthUI();
+      });
+
+      await fetchNotes();
+    }
+
+    function updateAuthUI() {
+      const btn = document.getElementById("btnAuth");
+      if (currentUser) {
+        btn.textContent = "Logout (" + currentUser.email.split("@")[0] + ")";
+        btn.classList.remove("btn-primary");
+      } else {
+        btn.textContent = "Login / Signup";
+        btn.classList.add("btn-primary");
+      }
+    }
+
+    async function handleAuthClick() {
+      if (currentUser) {
+        await db.auth.signOut();
+        alert("Logged out successfully.");
+      } else {
+        openModal("authModal");
+      }
+    }
+
+    // ===== AUTH =====
+    async function submitLogin() {
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      const msg = document.getElementById("authMsg");
+      if (!email || !password) return (msg.textContent = "Email aur password dono bharo.");
+      msg.textContent = "Logging in...";
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) msg.textContent = error.message;
+      else {
+        msg.textContent = "";
+        closeModal("authModal");
+      }
+    }
+
+    async function submitSignup() {
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      const msg = document.getElementById("authMsg");
+      if (!email || password.length < 6) return (msg.textContent = "Valid email aur min 6-character password daalo.");
+      msg.textContent = "Creating account...";
+      const { error } = await db.auth.signUp({ email, password });
+      if (error) msg.textContent = error.message;
+      else msg.textContent = "Account ban gaya! Apna email check karke verify karein.";
+    }
+
+    // ===== LOAD NOTES =====
+    async function fetchNotes() {
+      const { data, error } = await db
+        .from("notes")
+        .select("*")
+        .eq("status", "approved")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        document.getElementById("notesGrid").innerHTML = `<div class="empty">Error loading notes: ${error.message}</div>`;
+        return;
+      }
+      allNotes = data || [];
+      renderNotes();
+    }
+
+    function setCategory(cat, el) {
+      selectedCategory = cat;
+      document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+      el.classList.add("active");
+      renderNotes();
+    }
+
+    function renderNotes() {
+      const q = document.getElementById("searchInput").value.toLowerCase().trim();
+      const grid = document.getElementById("notesGrid");
+
+      const filtered = allNotes.filter(n => {
+        const matchCat = selectedCategory === "All" || n.category === selectedCategory;
+        const matchQ = !q || n.title.toLowerCase().includes(q) || (n.description || "").toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="empty">Abhi is category mein koi notes nahi hain. Pehla note "+ Sell Notes" se upload karein!</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(n => `
+        <article class="card">
+          <div>
+            <span class="badge">${n.category} • ${n.item_type || "Notes"}</span>
+            <h3>${escapeHtml(n.title)}</h3>
+            <p>${escapeHtml(n.description || "Exam-oriented study material PDF.")}</p>
+          </div>
+          <div class="card-footer">
+            <span class="price">₹${n.price}</span>
+            <button class="btn btn-primary btn-sm" onclick='buyNote(${JSON.stringify(n).replace(/'/g, "&apos;")})'>Buy Now</button>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    // ===== UPLOAD NOTE =====
+    async function uploadNote() {
+      const msg = document.getElementById("sellMsg");
+      if (!currentUser) {
+        closeModal("sellModal");
+        openModal("authModal");
+        return;
+      }
+
+      const title = document.getElementById("noteTitle").value.trim();
+      const category = document.getElementById("noteCategory").value;
+      const item_type = document.getElementById("noteType").value;
+      const price = parseInt(document.getElementById("notePrice").value, 10);
+      const description = document.getElementById("noteDesc").value.trim();
+      const file = document.getElementById("noteFile").files[0];
+
+      if (!title || !file || isNaN(price) || price < 9) {
+        return (msg.textContent = "Title, valid price (₹9+), aur PDF file select karein.");
+      }
+
+      msg.textContent = "Uploading PDF...";
+      const filePath = `${currentUser.id}/${Date.now()}_${file.name.replace(/\s+/g, "_")}`;
+
+      const { error: uploadErr } = await db.storage.from("pannay-pdfs").upload(filePath, file);
+      if (uploadErr) return (msg.textContent = "Upload error: " + uploadErr.message);
+
+      const { data: urlData } = db.storage.from("pannay-pdfs").getPublicUrl(filePath);
+
+      msg.textContent = "Saving to database...";
+      const { error: insertErr } = await db.from("notes").insert({
+        seller_id: currentUser.id,
+        title,
+        category,
+        item_type,
+        price,
+        description,
+        pdf_url: urlData.publicUrl,
+        status: "approved" // Change to "pending" if you want manual review before publishing
+      });
+
+      if (insertErr) return (msg.textContent = "DB error: " + insertErr.message);
+
+      msg.textContent = "Published successfully!";
+      setTimeout(() => {
+        closeModal("sellModal");
+        msg.textContent = "";
+        fetchNotes();
+      }, 800);
+    }
+
+    // ===== RAZORPAY BUY =====
+    function buyNote(note) {
+      if (!currentUser) {
+        openModal("authModal");
+        return;
+      }
+      if (RAZORPAY_KEY_ID.includes("REPLACE_WITH_YOUR_KEY")) {
+        alert("Payment setup pending: Razorpay Key ID (rzp_live_...) index.html mein add karein.");
+        return;
+      }
+
+      const options = {
+        key: RAZORPAY_KEY_ID,
+        amount: note.price * 100,
+        currency: "INR",
+        name: "Pannay.in",
+        description: note.title,
+        prefill: { email: currentUser.email },
+        handler: async function (response) {
+          const { error } = await db.from("orders").insert({
+            buyer_id: currentUser.id,
+            note_id: note.id,
+            amount: note.price,
+            razorpay_payment_id: response.razorpay_payment_id
+          });
+          if (error) alert("Payment successful, par order save karne mein error: " + error.message);
+          else {
+            alert("Payment successful! Note aapki My Library mein unlock ho gaya hai.");
+            openLibrary();
+          }
+        },
+        theme: { color: "#00e5ff" }
+      };
+      new Razorpay(options).open();
+    }
+
+    // ===== MY LIBRARY =====
+    async function openLibrary() {
+      if (!currentUser) {
+        openModal("authModal");
+        return;
+      }
+      openModal("libraryModal");
+      const list = document.getElementById("libraryList");
+      list.innerHTML = `<div style="color:var(--muted);">Loading purchases...</div>`;
+
+      const { data, error } = await db
+        .from("orders")
+        .select("id, amount, created_at, notes(title, category, pdf_url)")
+        .eq("buyer_id", currentUser.id)
+        .order("created_at", { ascending: false });
+
+      if (error) return (list.innerHTML = `<div style="color:var(--muted);">${error.message}</div>`);
+      if (!data?.length) return (list.innerHTML = `<div style="color:var(--muted);">Abhi aapne koi note purchase nahi kiya hai.</div>`);
+
+      list.innerHTML = data.map(o => `
+        <div style="border:1px solid var(--border); padding:10px; border-radius:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div>
+            <div style="font-weight:600; font-size:0.9rem;">${escapeHtml(o.notes?.title || "Note")}</div>
+            <div style="color:var(--muted); font-size:0.78rem;">₹${o.amount} • ${o.notes?.category || ""}</div>
+          </div>
+          <a href="${o.notes?.pdf_url}" target="_blank" class="btn btn-primary btn-sm" style="text-decoration:none;">Download</a>
+        </div>
+      `).join("");
+    }
+
+    // ===== MODALS & POLICIES =====
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+  <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pannay — Study Notes & Books Marketplace</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --card: #141821;
+      --border: #242b38;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #00e5ff;
+      --accent-dark: #00b8d4;
+      --green: #22c55e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    /* Header */
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(11, 13, 18, 0.92); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .logo { font-size: 1.4rem; font-weight: 800; letter-spacing: 0.5px; color: var(--text); text-decoration: none; }
+    .logo span { color: var(--accent); }
+    .nav-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 0.88rem; font-weight: 600;
+      transition: 0.2s;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary { background: var(--accent); color: #05070a; border-color: var(--accent); }
+    .btn-primary:hover { background: var(--accent-dark); }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
+
+    /* Main */
+    main { max-width: 1120px; width: 100%; margin: 0 auto; padding: 24px 16px; flex: 1; }
+    .hero { text-align: center; padding: 24px 12px 30px; }
+    .hero h1 { font-size: clamp(1.6rem, 4vw, 2.4rem); margin-bottom: 10px; }
+    .hero h1 span { color: var(--accent); }
+    .hero p { color: var(--muted); max-width: 580px; margin: 0 auto 20px; font-size: 0.98rem; }
+
+    /* Search & Filters */
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 24px; }
+    .search-input {
+      width: 100%; max-width: 420px; padding: 10px 14px;
+      border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text);
+      font-size: 0.95rem;
+    }
+    .categories { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 24px; }
+    .chip {
+      padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--card); color: var(--muted); font-size: 0.85rem; cursor: pointer;
+    }
+    .chip.active, .chip:hover { background: var(--accent); color: #05070a; border-color: var(--accent); font-weight: 600; }
+
+    /* Grid */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+    }
+    .badge {
+      display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+      padding: 3px 8px; border-radius: 6px; background: rgba(0, 229, 255, 0.12); color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .card h3 { font-size: 1.05rem; margin-bottom: 6px; }
+    .card p { font-size: 0.86rem; color: var(--muted); line-height: 1.45; }
+    .card-footer { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 12px; }
+    .price { font-size: 1.15rem; font-weight: 800; color: var(--green); }
+    .empty { text-align: center; color: var(--muted); padding: 40px 16px; grid-column: 1 / -1; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none;
+      align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      width: 100%; max-width: 440px; padding: 20px; max-height: 90vh; overflow-y: auto;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .modal-header h2 { font-size: 1.2rem; }
+    .close-btn { background: none; border: none; color: var(--muted); font-size: 1.4rem; cursor: pointer; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 0.83rem; color: var(--muted); margin-bottom: 5px; }
+    .field input, .field select, .field textarea {
+      width: 100%; padding: 9px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.9rem;
+    }
+    .status-msg { font-size: 0.84rem; margin-top: 10px; color: var(--accent); min-height: 18px; }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border); padding: 20px 16px; text-align: center;
+      color: var(--muted); font-size: 0.84rem; margin-top: 40px;
+    }
+    .footer-links { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+    .footer-links button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.84rem; }
+    .footer-links button:hover { color: var(--accent); }
+  </style>
+</head>
+<body>
+
+  <header>
+    <a href="#" class="logo">PANNAY<span>.in</span></a>
+    <div class="nav-actions">
+      <button class="btn" id="btnLibrary" onclick="openLibrary()">My Library</button>
+      <button class="btn" onclick="openModal('sellModal')">+ Sell Notes</button>
+      <button class="btn btn-primary" id="btnAuth" onclick="handleAuthClick()">Login / Signup</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Top Study Notes & Books <span>Starting at ₹9</span></h1>
+      <p>Exam-focused handwritten PDFs, short tricks, and curated books for SSC, UPSC, Agniveer, Railway & more.</p>
+      <div class="toolbar">
+        <input type="text" id="searchInput" class="search-input" placeholder="Search notes, subjects, or exams..." oninput="renderNotes()" />
+      </div>
+      <div class="categories" id="categoryBar">
+        <button class="chip active" onclick="setCategory('All', this)">All</button>
+        <button class="chip" onclick="setCategory('SSC', this)">SSC</button>
+        <button class="chip" onclick="setCategory('UPSC', this)">UPSC</button>
+        <button class="chip" onclick="setCategory('Agniveer', this)">Agniveer</button>
+        <button class="chip" onclick="setCategory('Railway', this)">Railway</button>
+        <button class="chip" onclick="setCategory('Books', this)">Books</button>
+        <button class="chip" onclick="setCategory('Other', this)">Other</button>
+      </div>
+    </section>
+
+    <section class="grid" id="notesGrid">
+      <div class="empty">Loading notes...</div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-links">
+      <button onclick="openPolicy('terms')">Terms & Conditions</button>
+      <button onclick="openPolicy('privacy')">Privacy Policy</button>
+      <button onclick="openPolicy('refund')">Refund Policy</button>
+      <button onclick="openPolicy('contact')">Contact Us</button>
+    </div>
+    <div>© 2026 Pannay.in — Student Digital Marketplace</div>
+  </footer>
+
+  <!-- Auth Modal -->
+  <div class="modal-backdrop" id="authModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="authTitle">Login to Pannay</h2>
+        <button class="close-btn" onclick="closeModal('authModal')">&times;</button>
+      </div>
+      <div class="field">
+        <label>Email</label>
+        <input type="email" id="authEmail" placeholder="you@example.com" />
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="authPassword" placeholder="Min 6 characters" />
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="submitLogin()">Login</button>
+        <button class="btn" style="flex:1;" onclick="submitSignup()">Create Account</button>
+      </div>
+      <div class="status-msg" id="authMsg"></div>
+    </div>
+  </div>
+
+  <!-- Sell / Upload Modal -->
+  <div class="modal-backdrop" id="sellModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Sell Notes / Book</h2>
+        <button class="close-btn" onclick="closeModal('sellModal')">&times;</button>
+      </div>
+      <div class="field">
+        <label>Title</label>
+        <input type="text" id="noteTitle" placeholder="e.g. SSC CGL Quant Formula Sheet" />
+      </div>
+      <div class="field">
+        <label>Category</label>
+        <select id="noteCategory">
+          <option>SSC</option>
+          <option>UPSC</option>
+          <option>Agniveer</option>
+          <option>Railway</option>
+          <option>Books</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Type</label>
+        <select id="noteType">
+          <option value="Notes">Digital PDF Notes</option>
+          <option value="Book">Book / E-Book</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Price (₹, minimum 9)</label>
+        <input type="number" id="notePrice" min="9" value="29" />
+      </div>
+      <div class="field">
+        <label>Short Description</label>
+        <textarea id="noteDesc" rows="2" placeholder="Pages, topics covered, language..."></textarea>
+      </div>
+      <div class="field">
+        <label>Upload PDF File</label>
+        <input type="file" id="noteFile" accept="application/pdf" />
+      </div>
+      <button class="btn btn-primary" style="width:100%;" onclick="uploadNote()">Publish Note</button>
+      <div class="status-msg" id="sellMsg"></div>
+    </div>
+  </div>
+
+  <!-- My Library Modal -->
+  <div class="modal-backdrop" id="libraryModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>My Library</h2>
+        <button class="close-btn" onclick="closeModal('libraryModal')">&times;</button>
+      </div>
+      <div id="libraryList" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </div>
+  </div>
+
+  <!-- Policy Modal -->
+  <div class="modal-backdrop" id="policyModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="policyTitle">Policy</h2>
+        <button class="close-btn" onclick="closeModal('policyModal')">&times;</button>
+      </div>
+      <p id="policyBody" style="color:var(--muted); font-size:0.9rem; line-height:1.55;"></p>
+    </div>
+  </div>
+
+  <script>
+    // ===== CONFIGURATION =====
+    const SUPABASE_URL = "https://qbltoqqchjaekzkibgrn.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_Y5abL0w-tORasczUpm80PA_nAiidmPg";
+    const RAZORPAY_KEY_ID = "rzp_test_REPLACE_WITH_YOUR_KEY"; // Replace with rzp_live_... when ready
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let currentUser = null;
+    let allNotes = [];
+    let selectedCategory = "All";
+
+    // ===== INIT =====
+    async function init() {
+      const { data: { session } } = await db.auth.getSession();
+      currentUser = session?.user || null;
+      updateAuthUI();
+
+      db.auth.onAuthStateChange((_event, session) => {
+        currentUser = session?.user || null;
+        updateAuthUI();
+      });
+
+      await fetchNotes();
+    }
+
+    function updateAuthUI() {
+      const btn = document.getElementById("btnAuth");
+      if (currentUser) {
+        btn.textContent = "Logout (" + currentUser.email.split("@")[0] + ")";
+        btn.classList.remove("btn-primary");
+      } else {
+        btn.textContent = "Login / Signup";
+        btn.classList.add("btn-primary");
+      }
+    }
+
+    async function handleAuthClick() {
+      if (currentUser) {
+        await db.auth.signOut();
+        alert("Logged out successfully.");
+      } else {
+        openModal("authModal");
+      }
+    }
+
+    // ===== AUTH =====
+    async function submitLogin() {
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      const msg = document.getElementById("authMsg");
+      if (!email || !password) return (msg.textContent = "Email aur password dono bharo.");
+      msg.textContent = "Logging in...";
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) msg.textContent = error.message;
+      else {
+        msg.textContent = "";
+        closeModal("authModal");
+      }
+    }
+
+    async function submitSignup() {
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      const msg = document.getElementById("authMsg");
+      if (!email || password.length < 6) return (msg.textContent = "Valid email aur min 6-character password daalo.");
+      msg.textContent = "Creating account...";
+      const { error } = await db.auth.signUp({ email, password });
+      if (error) msg.textContent = error.message;
+      else msg.textContent = "Account ban gaya! Apna email check karke verify karein.";
+    }
+
+    // ===== LOAD NOTES =====
+    async function fetchNotes() {
+      const { data, error } = await db
+        .from("notes")
+        .select("*")
+        .eq("status", "approved")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        document.getElementById("notesGrid").innerHTML = `<div class="empty">Error loading notes: ${error.message}</div>`;
+        return;
+      }
+      allNotes = data || [];
+      renderNotes();
+    }
+
+    function setCategory(cat, el) {
+      selectedCategory = cat;
+      document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+      el.classList.add("active");
+      renderNotes();
+    }
+
+    function renderNotes() {
+      const q = document.getElementById("searchInput").value.toLowerCase().trim();
+      const grid = document.getElementById("notesGrid");
+
+      const filtered = allNotes.filter(n => {
+        const matchCat = selectedCategory === "All" || n.category === selectedCategory;
+        const matchQ = !q || n.title.toLowerCase().includes(q) || (n.description || "").toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="empty">Abhi is category mein koi notes nahi hain. Pehla note "+ Sell Notes" se upload karein!</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(n => `
+        <article class="card">
+          <div>
+            <span class="badge">${n.category} • ${n.item_type || "Notes"}</span>
+            <h3>${escapeHtml(n.title)}</h3>
+            <p>${escapeHtml(n.description || "Exam-oriented study material PDF.")}</p>
+          </div>
+          <div class="card-footer">
+            <span class="price">₹${n.price}</span>
+            <button class="btn btn-primary btn-sm" onclick='buyNote(${JSON.stringify(n).replace(/'/g, "&apos;")})'>Buy Now</button>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    // ===== UPLOAD NOTE =====
+    async function uploadNote() {
+      const msg = document.getElementById("sellMsg");
+      if (!currentUser) {
+        closeModal("sellModal");
+        openModal("authModal");
+        return;
+      }
+
+      const title = document.getElementById("noteTitle").value.trim();
+      const category = document.getElementById("noteCategory").value;
+      const item_type = document.getElementById("noteType").value;
+      const price = parseInt(document.getElementById("notePrice").value, 10);
+      const description = document.getElementById("noteDesc").value.trim();
+      const file = document.getElementById("noteFile").files[0];
+
+      if (!title || !file || isNaN(price) || price < 9) {
+        return (msg.textContent = "Title, valid price (₹9+), aur PDF file select karein.");
+      }
+
+      msg.textContent = "Uploading PDF...";
+      const filePath = `${currentUser.id}/${Date.now()}_${file.name.replace(/\s+/g, "_")}`;
+
+      const { error: uploadErr } = await db.storage.from("pannay-pdfs").upload(filePath, file);
+      if (uploadErr) return (msg.textContent = "Upload error: " + uploadErr.message);
+
+      const { data: urlData } = db.storage.from("pannay-pdfs").getPublicUrl(filePath);
+
+      msg.textContent = "Saving to database...";
+      const { error: insertErr } = await db.from("notes").insert({
+        seller_id: currentUser.id,
+        title,
+        category,
+        item_type,
+        price,
+        description,
+        pdf_url: urlData.publicUrl,
+        status: "approved" // Change to "pending" if you want manual review before publishing
+      });
+
+      if (insertErr) return (msg.textContent = "DB error: " + insertErr.message);
+
+      msg.textContent = "Published successfully!";
+      setTimeout(() => {
+        closeModal("sellModal");
+        msg.textContent = "";
+        fetchNotes();
+      }, 800);
+    }
+
+    // ===== RAZORPAY BUY =====
+    function buyNote(note) {
+      if (!currentUser) {
+        openModal("authModal");
+        return;
+      }
+      if (RAZORPAY_KEY_ID.includes("REPLACE_WITH_YOUR_KEY")) {
+        alert("Payment setup pending: Razorpay Key ID (rzp_live_...) index.html mein add karein.");
+        return;
+      }
+
+      const options = {
+        key: RAZORPAY_KEY_ID,
+        amount: note.price * 100,
+        currency: "INR",
+        name: "Pannay.in",
+        description: note.title,
+        prefill: { email: currentUser.email },
+        handler: async function (response) {
+          const { error } = await db.from("orders").insert({
+            buyer_id: currentUser.id,
+            note_id: note.id,
+            amount: note.price,
+            razorpay_payment_id: response.razorpay_payment_id
+          });
+          if (error) alert("Payment successful, par order save karne mein error: " + error.message);
+          else {
+            alert("Payment successful! Note aapki My Library mein unlock ho gaya hai.");
+            openLibrary();
+          }
+        },
+        theme: { color: "#00e5ff" }
+      };
+      new Razorpay(options).open();
+    }
+
+    // ===== MY LIBRARY =====
+    async function openLibrary() {
+      if (!currentUser) {
+        openModal("authModal");
+        return;
+      }
+      openModal("libraryModal");
+      const list = document.getElementById("libraryList");
+      list.innerHTML = `<div style="color:var(--muted);">Loading purchases...</div>`;
+
+      const { data, error } = await db
+        .from("orders")
+        .select("id, amount, created_at, notes(title, category, pdf_url)")
+        .eq("buyer_id", currentUser.id)
+        .order("created_at", { ascending: false });
+
+      if (error) return (list.innerHTML = `<div style="color:var(--muted);">${error.message}</div>`);
+      if (!data?.length) return (list.innerHTML = `<div style="color:var(--muted);">Abhi aapne koi note purchase nahi kiya hai.</div>`);
+
+      list.innerHTML = data.map(o => `
+        <div style="border:1px solid var(--border); padding:10px; border-radius:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div>
+            <div style="font-weight:600; font-size:0.9rem;">${escapeHtml(o.notes?.title || "Note")}</div>
+            <div style="color:var(--muted); font-size:0.78rem;">₹${o.amount} • ${o.notes?.category || ""}</div>
+          </div>
+          <a href="${o.notes?.pdf_url}" target="_blank" class="btn btn-primary btn-sm" style="text-decoration:none;">Download</a>
+        </div>
+      `).join("");
+    }
+
+    // ===== MODALS & POLICIES =====
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+  
